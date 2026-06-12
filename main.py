@@ -6,25 +6,24 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Mess
 # تفعيل سجل الأخطاء (Logging)
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 
-# ⚠️ ضع هنا التوكن الخاص ببوتك من BotFather
-TOKEN = "8963691174:AAFDapBdaZVLS21zzalFD9ZygEOLna5Xohw"
+# 🔐 قراءة التوكن والآيدي من بيئة السيرفر السرية في Railway (مخفية عن GitHub)
+TOKEN = os.environ.get("BOT_TOKEN")
+ADMIN_ID = int(os.environ.get("ADMIN_ID", 0))
 
-# ⚠️ ضع هنا الآيدي الرقمي الحقيقي لحسابك الشخصي على تيليجرام لرؤية الإحصائيات
-ADMIN_ID = 8459388983 
-
-# ملفات حفظ البيانات داخل السيرفر
+# ملفات حفظ البيانات داخل السيرفر للإحصائيات
 USERS_FILE = "users.txt"
 CHANNELS_FILE = "channels.txt"
 
-# نص الذكر
-ATHKAR_TEXT = "**سبحان الله وبحمده، سبحان الله العظيم**"
+# نص الذكر التلقائي
+ATHKAR_TEXT = "أستغفر الله العظيم و أتوب إليه"
 
-# الأوقات المتاحة بالدقائق
+# ⏱️ جميع الأوقات المتاحة بالدقائق (تشمل الـ 6 ساعات)
 TIMES_IN_MINUTES = {
     "1m": 1, "5m": 5, "10m": 10, "15m": 15,
-    "30m": 30, "1h": 60, "12h": 720, "24h": 1440
+    "30m": 30, "1h": 60, "6h": 360, "12h": 720, "24h": 1440
 }
 
+# دالة حفظ الآيدي في الملفات النصية ومنع التكرار
 def save_id(file_name, chat_id):
     chat_id = str(chat_id)
     if not os.path.exists(file_name):
@@ -33,11 +32,13 @@ def save_id(file_name, chat_id):
     if chat_id not in ids:
         with open(file_name, "a") as f: f.write(chat_id + "\n")
 
+# دالة حساب عدد المشتركين من الملفات
 def get_count(file_name):
     if not os.path.exists(file_name): return 0
     with open(file_name, "r") as f: ids = f.read().splitlines()
     return len(ids)
 
+# دالة إرسال الذكر التلقائي
 async def send_dhikr_job(context: ContextTypes.DEFAULT_TYPE):
     job = context.job
     try:
@@ -45,88 +46,88 @@ async def send_dhikr_job(context: ContextTypes.DEFAULT_TYPE):
     except Exception as e:
         logging.error(f"فشل الإرسال إلى {job.chat_id}: {e}")
 
+# دالة بناء لوحة أزرار الأوقات (تضم خيار 6 ساعات المتناسق)
 def get_time_keyboard(target_chat_id):
     keyboard = [
         [InlineKeyboardButton("دقيقة واحدة", callback_data=f"time_1m_{target_chat_id}"), InlineKeyboardButton("5 دقائق", callback_data=f"time_5m_{target_chat_id}")],
         [InlineKeyboardButton("10 دقائق", callback_data=f"time_10m_{target_chat_id}"), InlineKeyboardButton("15 دقيقة", callback_data=f"time_15m_{target_chat_id}")],
         [InlineKeyboardButton("30 دقيقة", callback_data=f"time_30m_{target_chat_id}"), InlineKeyboardButton("ساعة واحدة", callback_data=f"time_1h_{target_chat_id}")],
-        [InlineKeyboardButton("12 ساعة", callback_data=f"time_12h_{target_chat_id}"), InlineKeyboardButton("24 ساعة", callback_data=f"time_24h_{target_chat_id}")],
-        [InlineKeyboardButton("❌ إيقاف البوت", callback_data=f"time_stop_{target_chat_id}")]
+        [InlineKeyboardButton("6 ساعات", callback_data=f"time_6h_{target_chat_id}"), InlineKeyboardButton("12 ساعة", callback_data=f"time_12h_{target_chat_id}")],
+        [InlineKeyboardButton("24 ساعة", callback_data=f"time_24h_{target_chat_id}"), InlineKeyboardButton("❌ إيقاف البوت", callback_data=f"time_stop_{target_chat_id}")]
     ]
     return InlineKeyboardMarkup(keyboard)
 
-# أمر البدء /start مع الأزرار السفلية الذكية الجديدة
+# أمر البدء /start
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     save_id(USERS_FILE, chat_id)
     
-    # أزرار كيبورد سفلية تطلب مشاركة القناة (واحدة للتفعيل المباشر وأخرى لمعرفة الآيدي فقط)
+    # أزرار الكيبورد الكبيرة أسفل الشاشة لاختيار القنوات تلقائياً
     reply_keyboard = [
         [KeyboardButton("📢 تفعيل البوت في قناتي مباشرة", request_chat=KeyboardButtonRequestChat(request_id=1, chat_is_channel=True))],
         [KeyboardButton("🆔 معرفة ID قناتي فقط", request_chat=KeyboardButtonRequestChat(request_id=2, chat_is_channel=True))]
     ]
     reply_markup_reply = ReplyKeyboardMarkup(reply_keyboard, resize_keyboard=True, one_time_keyboard=False)
     
-    # أزرار الوقت للخاص نفسه
+    # أزرار الأوقات للشات الحالي (الخاص)
     inline_markup = get_time_keyboard(chat_id)
     
     await update.message.reply_text(
         "مرحباً بك في بوت الأذكار التلقائي 🤍\n\n"
         "• لاختيار وقت إرسال الأذكار **في الخاص هنا**، استخدم الأزرار المرفقة بالرسالة أدناه.\n\n"
-        "• لإدارة قنواتك (العامة والخاصة)، استخدم **الأزرار الكبيرة أسفل الشاشة** بكل سهولة وبدون تعقيد 👇",
+        "• لإدارة قنواتك واختيارها بسهولة، استخدم **الأزرار الكبيرة الظاهرة أسفل الشاشة** 👇",
         reply_markup=reply_markup_reply
     )
     
-    await update.message.reply_text("⏱️ أزرار التحكم في الخاص:", reply_markup=inline_markup)
+    await update.message.reply_text("⏱️ أزرار التحكم في الخاص الحالي:", reply_markup=inline_markup)
 
-# استقبال استجابة المستخدم بعد اختياره للقناة من القائمة
+# استقبال استجابة المستخدم بعد اختيار قناته من القائمة الذكية
 async def handle_chat_shared(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_shared = update.message.chat_shared
     request_id = chat_shared.request_id
-    channel_id = chat_shared.chat_id # هذا هو الآيدي الذي أرسله تيليجرام للبوت تلقائياً
+    channel_id = chat_shared.chat_id 
     
-    # تمييز آيدي القناة بإضافة -100 في البداية كما يتطلب نظام تيليجرام للاتصال بها
+    # تهيئة آيدي القناة بإضافة البادئة القياسية لتيليجرام لضمان الاتصال
     if not str(channel_id).startswith("-100"):
         channel_id = int(f"-100{channel_id}")
 
-    # الحالة الأولى: المستخدم ضغط على زر تفعيل البوت في القناة
+    # إذا اختار المستخدم تفعيل البوت في القناة مباشرة
     if request_id == 1:
         try:
-            # التحقق من أن البوت مشرف في القناة أولاً
             channel_chat = await context.bot.get_chat(channel_id)
             save_id(CHANNELS_FILE, channel_id)
             
             inline_markup = get_time_keyboard(channel_id)
             await update.message.reply_text(
                 f"✅ تم ربط القناة بنجاح: **{channel_chat.title}**\n\n"
-                f"الآن، اختر المدة الزمنية المفضلة لإرسال الأذكار التلقائية داخل هذه القناة من الأزرار أدناه:",
+                f"الآن، اختر المدة الزمنية المفضلة لإرسال الأذكار التلقائية داخل هذه القناة:",
                 reply_markup=inline_markup,
                 parse_mode="Markdown"
             )
         except Exception as e:
             await update.message.reply_text(
                 f"❌ تعذر تفعيل البوت في القناة المحددة.\n\n"
-                f"**السبب المحتمل:** لم تقم برفع البوت **كمشرف (Admin)** في القناة قبل اختيارها. يرجى رفعه كمشرف أولاً ثم أعد المحاولة وعمل مشاركة مجدداً.\n\n"
+                f"**السبب:** يجب رفع البوت **كمشرف (Admin)** في القناة أولاً قبل اختيارها ومشاركتها هنا ليتمكن من قراءة بياناتها.\n\n"
                 f"آيدي القناة للاحتفاظ به: `{channel_id}`",
                 parse_mode="Markdown"
             )
             logging.error(f"خطأ ربط القناة الذكي: {e}")
             
-    # الحالة الثانية: المستخدم طلب معرفة آيدي القناة فقط
+    # إذا أراد المستخدم معرفة آيدي قناته الخاصة فقط
     elif request_id == 2:
         await update.message.reply_text(
-            f"🆔 الآيدي الخاص بقناتك التي اخترتها هو:\n\n"
-            f"`{channel_id}`\n\n"
-            f"يمكنك نسخه واستخدامه في أي مكان تريده.",
+            f"🆔 الآيدي الخاص بقناتك المحددة هو:\n\n"
+            f"`{channel_id}`",
             parse_mode="Markdown"
         )
 
-# أمر الإحصائيات (للأدمن فقط)
+# أمر الإحصائيات (محمي بـ آيدي المالك فقط)
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     if user_id != ADMIN_ID:
-        await update.message.reply_text("❌ عذراً، هذا الأمر مخصص لمالك البوت فقط.")
+        await update.message.reply_text("❌ عذراً، هذا الأمر سري ومخصص لمالك البوت فقط.")
         return
+    
     users_count = get_count(USERS_FILE)
     channels_count = get_count(CHANNELS_FILE)
     await update.message.reply_text(
@@ -137,7 +138,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode="Markdown"
     )
 
-# معالجة الضغط على أزرار الوقت (مفتوحة للجميع)
+# معالجة الضغط على أزرار الوقت (مفتوحة لجميع المستخدمين)
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -146,6 +147,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     action = data_parts[1]      
     target_chat_id = int(data_parts[2]) 
 
+    # إزالة الجدولة القديمة لمنع تداخل الأوقات لنفس المستخدم أو القناة
     current_jobs = context.job_queue.get_jobs_by_name(str(target_chat_id))
     for job in current_jobs: job.schedule_removal()
 
@@ -156,11 +158,12 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     minutes = TIMES_IN_MINUTES[action]
     seconds = minutes * 60
 
+    # جدولة المهمة التكرارية بناءً على رغبة المستخدم
     context.job_queue.run_repeating(send_dhikr_job, interval=seconds, first=seconds, chat_id=target_chat_id, name=str(target_chat_id))
 
     time_labels = {
         "1m": "دقيقة واحدة", "5m": "5 دقائق", "10m": "10 دقائق", "15m": "15 دقيقة",
-        "30m": "30 دقيقة", "1h": "ساعة واحدة", "12h": "12 ساعة", "24h": "24 ساعة"
+        "30m": "30 دقيقة", "1h": "ساعة واحدة", "6h": "6 ساعات", "12h": "12 ساعة", "24h": "24 ساعة"
     }
     await query.edit_message_text(f"🚀 تم تفعيل البوت بنجاح!\nسيتم إرسال الأذكار كل **{time_labels[action]}**.")
 
@@ -170,12 +173,12 @@ def main():
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("stats", stats))
     
-    # هذا المستقبل مسؤول عن سماع رد تيليجرام عند اختيار القناة
-    application.add_handler(MessageHandler(filters.CHAT_SHARED, handle_chat_shared))
+    # فلتر استقبال القنوات المحدث لتلافي مشاكل انهيار الكود القديم
+    application.add_handler(MessageHandler(filters.StatusUpdate.CHAT_SHARED, handle_chat_shared))
     
     application.add_handler(CallbackQueryHandler(button_click, pattern="^time_"))
 
-    print("البوت يعمل الآن بأحدث تقنيات أزرار القنوات التلقائية...")
+    print("البوت الاحترافي والآمن يعمل الآن بكامل تحديثاته ومستعد للاستخدام...")
     application.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == '__main__':
